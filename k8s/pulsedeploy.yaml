@@ -1,0 +1,139 @@
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pulsedeploy
+---
+# Apps deployed by PulseDeploy live here, away from PulseDeploy itself.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pulsedeploy-apps
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pulsedeploy
+  namespace: pulsedeploy
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pulsedeploy
+  namespace: pulsedeploy-apps
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "create", "update", "delete"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pulsedeploy
+  namespace: pulsedeploy-apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pulsedeploy
+subjects:
+  - kind: ServiceAccount
+    name: pulsedeploy
+    namespace: pulsedeploy
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pulsedeploy-data
+  namespace: pulsedeploy
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pulsedeploy
+  namespace: pulsedeploy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pulsedeploy
+  template:
+    metadata:
+      labels:
+        app: pulsedeploy
+    spec:
+      serviceAccountName: pulsedeploy
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: pulsedeploy:1.0.0
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DRY_RUN
+              value: "false"
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pulsedeploy
+                  key: api-key
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pulsedeploy-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulsedeploy
+  namespace: pulsedeploy
+spec:
+  selector:
+    app: pulsedeploy
+  ports:
+    - port: 80
+      targetPort: 8000

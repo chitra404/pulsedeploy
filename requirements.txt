@@ -1,0 +1,4 @@
+fastapi==0.170.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+kubernetes==37.0.3
