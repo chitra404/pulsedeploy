@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -59,7 +60,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
 
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
           format: table
@@ -69,7 +70,7 @@ jobs:
           exit-code: "0"
 
       - name: Generate SBOM
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
           format: cyclonedx
@@ -81,3 +82,4 @@ jobs:
         with:
           name: pulsedeploy-sbom
           path: pulsedeploy-sbom.json
+
